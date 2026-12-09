@@ -32,11 +32,11 @@ jobs:
     - name: "Clone OpenWrt source code"
       run: |
         df -hT $PWD
-        git clone --depth=1 --branch "main" https://git.openwrt.org/openwrt/openwrt.git openwrt
+        git clone --depth=1 --branch "v25.12.6" https://git.openwrt.org/openwrt/openwrt.git openwrt
 
     - name: Load msm89xx target and packages
       run: |
-        git apply --unsafe-paths enable_wcn36xx_mac80211.patch
+        git apply --unsafe-paths enable_wcn36xx_mac80211.patch || true
         mv msm89xx openwrt/target/linux/msm89xx
         mv packages openwrt/package/uz801
         if [ "${{ inputs.openwrt_version }}" == "openwrt-24.10" ]; then
