@@ -89,10 +89,8 @@ jobs:
     - name: Setup lcd-dashboard service from hkfuertes
       if: ${{ inputs.include_tkz_dashboard == true }}
       run: |
-       git clone --depth=1 https://github.com/hkfuertes/msm8916-openwrt.git /tmp/hkfuertes
-       for dir in /tmp/hkfuertes/packages/*lcd* /tmp/hkfuertes/TBR/packages/*lcd*; do
-         [ -d "$dir" ] && cp -r "$dir" openwrt/package/uz801/
-       done
+        git clone --depth=1 https://github.com/hkfuertes/msm8916-openwrt.git /tmp/hkfuertes
+        find /tmp/hkfuertes -maxdepth 4 -type d -iname "*lcd*" -exec cp -r {} openwrt/package/uz801/ \; || true
 
     - name: Update and install feeds
       run: |
