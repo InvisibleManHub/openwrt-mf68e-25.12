@@ -135,15 +135,13 @@ jobs:
     - name: Build and inject custom lcd-dashboard (tkztkztkz)
       if: ${{ inputs.include_tkz_dashboard == true }}
       run: |
-        git clone --depth=1 https://github.com/tkztkztkz/openwrt-lcd-dashboard.git /tmp/lcd-dash
+        [ -d /tmp/lcd-dash ] || git clone --depth=1 https://github.com/tkztkztkz/openwrt-lcd-dashboard.git /tmp/lcd-dash
         TOOLCHAIN_BIN=$(find ${{ github.workspace }}/openwrt/staging_dir/toolchain-*/bin -maxdepth 0 | head -n 1)
         STAGING_DIR=$(find ${{ github.workspace }}/openwrt/staging_dir/toolchain-* -maxdepth 0 | head -n 1)
         export PATH="$TOOLCHAIN_BIN:$PATH"
         export STAGING_DIR="$STAGING_DIR"
         cd /tmp/lcd-dash
-        aarch64-openwrt-linux-musl-g++ -std=c++20 -O2 -static -Isrc \
-          src/canvas.cpp src/renderer.cpp src/font.cpp src/lcd_state.cpp \
-          src/lcd_config.cpp src/lcd_dashboard.cpp src/lcd_main.cpp \
+        aarch64-openwrt-linux-musl-g++ -std=c++20 -O2 -static -Isrc src/*.cpp \
           -Wl,--start-group -lstdc++ -lgcc -lgcc_eh -lc -Wl,--end-group \
           -o lcd-dashboard
         aarch64-openwrt-linux-musl-strip lcd-dashboard
