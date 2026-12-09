@@ -46,7 +46,7 @@ jobs:
     - name: "Clone OpenWrt source code"
       run: |
         df -hT $PWD
-        git clone --depth=1 --branch "v25.12.6" https://openwrt.org openwrt
+        git clone --depth=1 --branch "v25.12.6" https://git.openwrt.org/openwrt/openwrt.git openwrt
 
     - name: Load msm89xx target and packages
       run: |
@@ -89,11 +89,11 @@ jobs:
     - name: Setup lcd-dashboard service and custom UI (tkztkztkz)
       if: ${{ inputs.include_tkz_dashboard == true }}
       run: |
-        git clone --depth=1 https://github.com /tmp/hkfuertes
+        git clone --depth=1 https://github.com/hkfuertes/msm8916-openwrt.git /tmp/hkfuertes
         for dir in /tmp/hkfuertes/packages/*lcd* /tmp/hkfuertes/TBR/packages/*lcd*; do
           [ -d "$dir" ] && cp -r "$dir" openwrt/package/uz801/
         done
-        git clone --depth=1 https://github.com /tmp/lcd-dash
+        git clone --depth=1 https://github.com/tkztkztkz/openwrt-lcd-dashboard.git /tmp/lcd-dash
         cd /tmp/lcd-dash
         ./tools/build_device.sh
         mkdir -p ${{ github.workspace }}/openwrt/files/usr/sbin
