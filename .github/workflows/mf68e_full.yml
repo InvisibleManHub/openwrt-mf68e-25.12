@@ -86,6 +86,20 @@ jobs:
         mv msm89xx openwrt/target/linux/msm89xx
         mv packages openwrt/package/uz801
 
+    - name: Setup lcd-dashboard service and custom UI (tkztkztkz)
+      if: ${{ inputs.include_tkz_dashboard == true }}
+      run: |
+        git clone --depth=1 https://github.com /tmp/hkfuertes
+        for dir in /tmp/hkfuertes/packages/*lcd* /tmp/hkfuertes/TBR/packages/*lcd*; do
+          [ -d "$dir" ] && cp -r "$dir" openwrt/package/uz801/
+        done
+        git clone --depth=1 https://github.com /tmp/lcd-dash
+        cd /tmp/lcd-dash
+        ./tools/build_device.sh
+        mkdir -p ${{ github.workspace }}/openwrt/files/usr/sbin
+        cp build-aarch64/lcd-dashboard ${{ github.workspace }}/openwrt/files/usr/sbin/lcd-dashboard
+        chmod 755 ${{ github.workspace }}/openwrt/files/usr/sbin/lcd-dashboard
+
     - name: Update and install feeds
       run: |
         cd openwrt
@@ -98,16 +112,6 @@ jobs:
         CFG="${{ inputs.config_file || 'diffconfig_mf68e_full' }}"
         echo "Using config: $CFG"
         [ -f "$CFG" ] && cp "$CFG" openwrt/.config
-
-    - name: Build custom lcd-dashboard (tkztkztkz)
-      if: ${{ inputs.include_tkz_dashboard == true }}
-      run: |
-        git clone --depth=1 https://github.com /tmp/lcd-dash
-        cd /tmp/lcd-dash
-        ./tools/build_device.sh
-        mkdir -p ${{ github.workspace }}/openwrt/files/usr/sbin
-        cp build-aarch64/lcd-dashboard ${{ github.workspace }}/openwrt/files/usr/sbin/lcd-dashboard
-        chmod 755 ${{ github.workspace }}/openwrt/files/usr/sbin/lcd-dashboard
 
     - name: Download package
       id: package
