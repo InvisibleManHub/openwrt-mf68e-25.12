@@ -137,6 +137,7 @@ jobs:
         aarch64-openwrt-linux-musl-g++ -std=c++20 -O2 -static -Isrc \
           src/canvas.cpp src/renderer.cpp src/font.cpp src/lcd_state.cpp \
           src/lcd_config.cpp src/lcd_dashboard.cpp src/lcd_main.cpp \
+          -Wl,--start-group -lstdc++ -lgcc -lgcc_eh -lc -Wl,--end-group \
           -o lcd-dashboard
         aarch64-openwrt-linux-musl-strip lcd-dashboard
         mkdir -p ${{ github.workspace }}/openwrt/files/usr/sbin
@@ -144,6 +145,7 @@ jobs:
         chmod 755 ${{ github.workspace }}/openwrt/files/usr/sbin/lcd-dashboard
         cd ${{ github.workspace }}/openwrt
         make target/install -j$(nproc)
+
 
     - name: Organize files
       id: organize
