@@ -136,13 +136,16 @@ jobs:
         export PATH="$TOOLCHAIN_BIN:$PATH"
         export STAGING_DIR="$STAGING_DIR"
         cd /tmp/lcd-dash
-        aarch64-openwrt-linux-musl-gcc -O2 -std=c11 -Wall -Wextra -Isrc src/*.c -o lcd-dashboard -lm
+        aarch64-openwrt-linux-musl-g++ -std=c++20 -O2 -static -Isrc \
+          src/canvas.cpp src/renderer.cpp src/font.cpp src/lcd_state.cpp \
+          src/lcd_config.cpp src/lcd_dashboard.cpp src/lcd_main.cpp \
+          -o lcd-dashboard
+        aarch64-openwrt-linux-musl-strip lcd-dashboard
         mkdir -p ${{ github.workspace }}/openwrt/files/usr/sbin
         cp lcd-dashboard ${{ github.workspace }}/openwrt/files/usr/sbin/lcd-dashboard
         chmod 755 ${{ github.workspace }}/openwrt/files/usr/sbin/lcd-dashboard
         cd ${{ github.workspace }}/openwrt
         make target/install -j$(nproc)
-
 
     - name: Organize files
       id: organize
