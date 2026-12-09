@@ -42,6 +42,13 @@ jobs:
         sudo -E apt-get -qq autoremove --purge
         sudo -E apt-get -qq clean
         sudo timedatectl set-timezone "$TZ"
+    - name: Pre-check lcd-dashboard compilation (15 sec)
+      if: ${{ inputs.include_tkz_dashboard == true }}
+      run: |
+        git clone --depth=1 https://github.com/tkztkztkz/openwrt-lcd-dashboard.git /tmp/lcd-dash
+        cd /tmp/lcd-dash
+        g++ -std=c++20 -O2 -Isrc src/*.cpp -o /tmp/lcd-test
+        rm -f /tmp/lcd-test
 
     - name: "Clone OpenWrt source code"
       run: |
