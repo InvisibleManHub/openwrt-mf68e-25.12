@@ -86,19 +86,13 @@ jobs:
         mv msm89xx openwrt/target/linux/msm89xx
         mv packages openwrt/package/uz801
 
-    - name: Setup lcd-dashboard service and custom UI (tkztkztkz)
+    - name: Setup lcd-dashboard service from hkfuertes
       if: ${{ inputs.include_tkz_dashboard == true }}
       run: |
-        git clone --depth=1 https://github.com/hkfuertes/msm8916-openwrt.git /tmp/hkfuertes
-        for dir in /tmp/hkfuertes/packages/*lcd* /tmp/hkfuertes/TBR/packages/*lcd*; do
-          [ -d "$dir" ] && cp -r "$dir" openwrt/package/uz801/
-        done
-        git clone --depth=1 https://github.com/tkztkztkz/openwrt-lcd-dashboard.git /tmp/lcd-dash
-        cd /tmp/lcd-dash
-        ./tools/build_device.sh
-        mkdir -p ${{ github.workspace }}/openwrt/files/usr/sbin
-        cp build-aarch64/lcd-dashboard ${{ github.workspace }}/openwrt/files/usr/sbin/lcd-dashboard
-        chmod 755 ${{ github.workspace }}/openwrt/files/usr/sbin/lcd-dashboard
+       git clone --depth=1 https://github.com/hkfuertes/msm8916-openwrt.git /tmp/hkfuertes
+       for dir in /tmp/hkfuertes/packages/*lcd* /tmp/hkfuertes/TBR/packages/*lcd*; do
+         [ -d "$dir" ] && cp -r "$dir" openwrt/package/uz801/
+       done
 
     - name: Update and install feeds
       run: |
@@ -132,6 +126,23 @@ jobs:
         grep '^CONFIG_TARGET.*DEVICE.*=y' .config | sed -r 's/.*DEVICE_(.*)=y/\1/' > DEVICE_NAME
         [ -s DEVICE_NAME ] && echo "DEVICE_NAME=$(cat DEVICE_NAME)" >> $GITHUB_ENV
         echo "FILE_DATE=$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
+
+    - name: Build and inject custom lcd-dashboard (tkztkztkz)
+      if: ${{ inputs.include_tkz_dashboard == true }}
+      run: |
+        git clone --depth=1 https://github.com/tkztkztkz/openwrt-lcd-dashboard.git /tmp/lcd-dash
+        TOOLCHAIN_BIN=$(find ${{ github.workspace }}/openwrt/staging_dir/toolchain-*/bin -maxdepth 0 | head -n 1)
+        STAGING_DIR=$(find ${{ github.workspace }}/openwrt/staging_dir/toolchain-* -maxdepth 0 | head -n 1)
+        export PATH="$TOOLCHAIN_BIN:$PATH"
+        export STAGING_DIR="$STAGING_DIR"
+        cd /tmp/lcd-dash
+        aarch64-openwrt-linux-musl-gcc -O2 -std=c11 -Wall -Wextra -Isrc src/*.c -o lcd-dashboard -lm
+        mkdir -p ${{ github.workspace }}/openwrt/files/usr/sbin
+        cp lcd-dashboard ${{ github.workspace }}/openwrt/files/usr/sbin/lcd-dashboard
+        chmod 755 ${{ github.workspace }}/openwrt/files/usr/sbin/lcd-dashboard
+        cd ${{ github.workspace }}/openwrt
+        make target/install -j$(nproc)
+
 
     - name: Organize files
       id: organize
