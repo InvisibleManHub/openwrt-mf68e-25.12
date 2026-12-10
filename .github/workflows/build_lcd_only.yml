@@ -18,37 +18,34 @@ jobs:
           REPO="https://github.com/tkztkztkz/openwrt-lcd-dashboard.git"
           git clone --depth=1 "$REPO" /tmp/lcd-dash
           python3 - << 'EOF'
+          import re
           path = "/tmp/lcd-dash/src/lcd_main.cpp"
           with open(path, "r") as f:
               code = f.read()
 
-          old_block = """    const size_t fb_bytes = static_cast<size_t>(vinfo.xres) * vinfo.yres * 4;"""
-          new_block = """    const int bpp = vinfo.bits_per_pixel;
-              const size_t fb_bytes = static_cast<size_t>(vinfo.xres) * vinfo.yres * (bpp / 8);"""
+          code, n1 = re.subn(
+              r'const size_t fb_bytes = static_cast<size_t>\(vinfo\.xres\) \* vinfo\.yres \* 4;',
+              'const int bpp = vinfo.bits_per_pixel;\n    const size_t fb_bytes = static_cast<size_t>(vinfo.xres) * vinfo.yres * (bpp / 8);',
+              code
+          )
+          assert n1 == 1, f"fb_bytes not patched ({n1})"
 
-          assert old_block in code, "fb_bytes line not found"
-          code = code.replace(old_block, new_block, 1)
+          pattern_write = r'dst\[y \* vinfo\.xres \+ x\]\s*=\s*\(static_cast<uint32_t>\(p\.b\) << 16\)\s*\|\s*\(static_cast<uint32_t>\(p\.g\) << 8\)\s*\|\s*static_cast<uint32_t>\(p\.r\);'
+          replacement_write = '''if (bpp == 16) {
+                  uint16_t* dst16 = reinterpret_cast<uint16_t*>(fbp);
+                  uint16_t r5 = (p.r >> 3) & 0x1F;
+                  uint16_t g6 = (p.g >> 2) & 0x3F;
+                  uint16_t b5 = (p.b >> 3) & 0x1F;
+                  dst16[y * vinfo.xres + x] = (r5 << 11) | (g6 << 5) | b5;
+              } else {
+                  dst[y * vinfo.xres + x] =
+                      (static_cast<uint32_t>(p.b) << 16) |
+                      (static_cast<uint32_t>(p.g) << 8) |
+                      static_cast<uint32_t>(p.r);
+              }'''
 
-          old_write = """            dst[y * vinfo.xres + x] =
-                          (static_cast<uint32_t>(p.b) << 16) |
-                          (static_cast<uint32_t>(p.g) << 8) |
-                          static_cast<uint32_t>(p.r);"""
-
-          new_write = """            if (bpp == 16) {
-                          uint16_t* dst16 = reinterpret_cast<uint16_t*>(fbp);
-                          uint16_t r5 = (p.r >> 3) & 0x1F;
-                          uint16_t g6 = (p.g >> 2) & 0x3F;
-                          uint16_t b5 = (p.b >> 3) & 0x1F;
-                          dst16[y * vinfo.xres + x] = (r5 << 11) | (g6 << 5) | b5;
-                      } else {
-                          dst[y * vinfo.xres + x] =
-                              (static_cast<uint32_t>(p.b) << 16) |
-                              (static_cast<uint32_t>(p.g) << 8) |
-                              static_cast<uint32_t>(p.r);
-                      }"""
-
-          assert old_write in code, "dst write block not found"
-          code = code.replace(old_write, new_write, 1)
+          code, n2 = re.subn(pattern_write, replacement_write, code)
+          assert n2 == 1, f"dst write not patched ({n2})"
 
           with open(path, "w") as f:
               f.write(code)
