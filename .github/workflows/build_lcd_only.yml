@@ -17,43 +17,142 @@ jobs:
         run: |
           USER="tkztkztkz"
           PROJECT="openwrt-lcd-dashboard"
-          git clone --depth=1 "https://github.com/${USER}/${PROJECT}.git" /tmp/lcd-dash
+          git clone --depth=1 "https://github.com{USER}/${PROJECT}.git" /tmp/lcd-dash
           python3 - << 'EOF'
-          import glob, re
+          path = "/tmp/lcd-dash/src/lcd_main.cpp"
+          with open(path, "r") as f:
+              code = f.read()
 
-          patched_size = 0
-          patched_pixel = 0
+          old_func = """bool writeFramebuffer(const panel::Canvas& canvas, int rotation) {
+              const int fd = ::open(kFramebuffer, O_RDWR);
+              if (fd < 0) {
+                  return false;
+              }
 
-          for path in glob.glob("/tmp/lcd-dash/src/*.[ch]pp"):
-              with open(path, "r") as f:
-                  code = f.read()
-              orig = code
+              fb_var_screeninfo vinfo{};
+              fb_fix_screeninfo finfo{};
+              if (::ioctl(fd, FBIOGET_VSCREENINFO, &vinfo) < 0 ||
+                  ::ioctl(fd, FBIOGET_FSCREENINFO, &finfo) < 0) {
+                  ::close(fd);
+                  return false;
+              }
+              if (vinfo.xres < 128 || vinfo.yres < 128 || vinfo.bits_per_pixel != 32) {
+                  ::close(fd);
+                  return false;
+              }
 
-              if "fb0" in code or "FBIOGET_VSCREENINFO" in code or "writeFramebuffer" in code:
-                  print(f"=== Found fb code in {path} ===")
-                  print(code)
+              const std::size_t mapLength = finfo.smem_len;
+              if (mapLength == 0U) {
+                  ::close(fd);
+                  return false;
+              }
+              void* mapping =
+                  ::mmap(nullptr, mapLength, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+              if (mapping == MAP_FAILED) {
+                  ::close(fd);
+                  return false;
+              }
 
-              # 1. Заменяем размер буфера 128 * 128 * 4 или xres * yres * 4 на (vinfo.bits_per_pixel / 8)
-              code, n1 = re.subn(
-                  r'((?:128|\w+\.xres)\s*\*\s*(?:128|\w+\.yres))\s*\*\s*4\b',
-                  r'\1 * (vinfo.bits_per_pixel / 8)',
-                  code
-              )
-              # 2. Заменяем запись 32-битного слова (b << 16) | (g << 8) | r на ветвление 16bpp / 32bpp
-              code, n2 = re.subn(
-                  r'(\w+)\[([^\]]+)\]\s*=\s*\(\s*(?:static_cast<uint32_t>|uint32_t)?\s*\(?([\w\.]+)\)?\s*<<\s*16\s*\)\s*\|\s*\(\s*(?:static_cast<uint32_t>|uint32_t)?\s*\(?([\w\.]+)\)?\s*<<\s*8\s*\)\s*\|\s*(?:static_cast<uint32_t>|uint32_t)?\s*\(?([\w\.]+)\)?;',
-                  r'if (vinfo.bits_per_pixel == 16) { reinterpret_cast<uint16_t*>(\1)[\2] = (((\5 >> 3) & 0x1F) << 11) | (((\4 >> 2) & 0x3F) << 5) | ((\3 >> 3) & 0x1F); } else { \1[\2] = (static_cast<uint32_t>(\3) << 16) | (static_cast<uint32_t>(\4) << 8) | static_cast<uint32_t>(\5); }',
-                  code
-              )
+              auto* framebuffer = static_cast<std::uint32_t*>(mapping);
+              const std::size_t stride =
+                  (finfo.line_length != 0U ? finfo.line_length : vinfo.xres_virtual * 4U) / 4U;
 
-              if code != orig:
-                  with open(path, "w") as f:
-                      f.write(code)
-                  patched_size += n1
-                  patched_pixel += n2
-                  print(f"Patched {path}: size={n1}, pixel={n2}")
+              const panel::Canvas panelCanvas = panel::rotateForPanel(canvas, rotation);
+              const int side = std::min({128, panelCanvas.width(), panelCanvas.height()});
+              for (int y = 0; y < side; ++y) {
+                  for (int x = 0; x < side; ++x) {
+                      const panel::Color color = panelCanvas.pixel(x, y);
+                      const std::uint32_t rgb = (static_cast<std::uint32_t>(color.r) << 16U) |
+                                                (static_cast<std::uint32_t>(color.g) << 8U) |
+                                                static_cast<std::uint32_t>(color.b);
+                      const std::uint32_t panel = ((rgb & 0x0000FFU) << 16U) | (rgb & 0x00FF00U) |
+                                                  ((rgb & 0xFF0000U) >> 16U);
+                      framebuffer[static_cast<std::size_t>(y) * stride + static_cast<std::size_t>(x)] =
+                          panel;
+                  }
+              }
 
-          assert patched_size >= 1 and patched_pixel >= 1, f"Patch incomplete (size={patched_size}, pixel={patched_pixel})"
+              ::ioctl(fd, FBIOPAN_DISPLAY, &vinfo);
+              ::munmap(mapping, mapLength);
+              ::close(fd);
+              return true;
+          }"""
+
+          new_func = """bool writeFramebuffer(const panel::Canvas& canvas, int rotation) {
+              const int fd = ::open(kFramebuffer, O_RDWR);
+              if (fd < 0) {
+                  return false;
+              }
+
+              fb_var_screeninfo vinfo{};
+              fb_fix_screeninfo finfo{};
+              if (::ioctl(fd, FBIOGET_VSCREENINFO, &vinfo) < 0 ||
+                  ::ioctl(fd, FBIOGET_FSCREENINFO, &finfo) < 0) {
+                  ::close(fd);
+                  return false;
+              }
+              if (vinfo.xres < 128 || vinfo.yres < 128 || (vinfo.bits_per_pixel != 32 && vinfo.bits_per_pixel != 16)) {
+                  ::close(fd);
+                  return false;
+              }
+
+              const std::size_t mapLength = finfo.smem_len;
+              if (mapLength == 0U) {
+                  ::close(fd);
+                  return false;
+              }
+              void* mapping =
+                  ::mmap(nullptr, mapLength, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+              if (mapping == MAP_FAILED) {
+                  ::close(fd);
+                  return false;
+              }
+
+              const panel::Canvas panelCanvas = panel::rotateForPanel(canvas, rotation);
+              const int side = std::min({128, panelCanvas.width(), panelCanvas.height()});
+
+              if (vinfo.bits_per_pixel == 16) {
+                  auto* framebuffer16 = static_cast<std::uint16_t*>(mapping);
+                  const std::size_t stride16 =
+                      (finfo.line_length != 0U ? finfo.line_length : vinfo.xres_virtual * 2U) / 2U;
+                  for (int y = 0; y < side; ++y) {
+                      for (int x = 0; x < side; ++x) {
+                          const panel::Color color = panelCanvas.pixel(x, y);
+                          const std::uint16_t r5 = (static_cast<std::uint16_t>(color.r) >> 3U) & 0x1FU;
+                          const std::uint16_t g6 = (static_cast<std::uint16_t>(color.g) >> 2U) & 0x3FU;
+                          const std::uint16_t b5 = (static_cast<std::uint16_t>(color.b) >> 3U) & 0x1FU;
+                          framebuffer16[static_cast<std::size_t>(y) * stride16 + static_cast<std::size_t>(x)] =
+                              static_cast<std::uint16_t>((r5 << 11U) | (g6 << 5U) | b5);
+                      }
+                  }
+              } else {
+                  auto* framebuffer = static_cast<std::uint32_t*>(mapping);
+                  const std::size_t stride =
+                      (finfo.line_length != 0U ? finfo.line_length : vinfo.xres_virtual * 4U) / 4U;
+                  for (int y = 0; y < side; ++y) {
+                      for (int x = 0; x < side; ++x) {
+                          const panel::Color color = panelCanvas.pixel(x, y);
+                          const std::uint32_t rgb = (static_cast<std::uint32_t>(color.r) << 16U) |
+                                                    (static_cast<std::uint32_t>(color.g) << 8U) |
+                                                    static_cast<std::uint32_t>(color.b);
+                          const std::uint32_t panel = ((rgb & 0x0000FFU) << 16U) | (rgb & 0x00FF00U) |
+                                                      ((rgb & 0xFF0000U) >> 16U);
+                          framebuffer[static_cast<std::size_t>(y) * stride + static_cast<std::size_t>(x)] =
+                              panel;
+                      }
+                  }
+              }
+
+              ::ioctl(fd, FBIOPAN_DISPLAY, &vinfo);
+              ::munmap(mapping, mapLength);
+              ::close(fd);
+              return true;
+          }"""
+
+          assert old_func in code, "writeFramebuffer exact match failed"
+          code = code.replace(old_func, new_func, 1)
+          with open(path, "w") as f:
+              f.write(code)
           EOF
           cd /tmp/lcd-dash
           aarch64-linux-gnu-g++ -std=c++20 -O2 -static -Isrc src/*.cpp -o lcd-dashboard
