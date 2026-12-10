@@ -17,7 +17,7 @@ jobs:
         run: |
           USER="tkztkztkz"
           PROJECT="openwrt-lcd-dashboard"
-          git clone --depth=1 "https://github.com{USER}/${PROJECT}.git" /tmp/lcd-dash
+          git clone --depth=1 "https://github.com/${USER}/${PROJECT}.git" /tmp/lcd-dash
           python3 - << 'EOF'
           import re
           path = "/tmp/lcd-dash/src/lcd_main.cpp"
