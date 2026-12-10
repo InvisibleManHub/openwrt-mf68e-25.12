@@ -15,7 +15,7 @@ jobs:
 
       - name: Compile lcd-dashboard
         run: |
-          git clone --depth=1 https://github.com /tmp/lcd-dash
+          git clone --depth=1 https://github.com/tkztkztkz/openwrt-lcd-dashboard.git /tmp/lcd-dash
           cd /tmp/lcd-dash
           aarch64-linux-gnu-g++ -std=c++20 -O2 -static -Isrc src/*.cpp -o lcd-dashboard
           aarch64-linux-gnu-strip lcd-dashboard
