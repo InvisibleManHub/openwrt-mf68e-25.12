@@ -1,0 +1,26 @@
+name: Build LCD Dashboard Binary Only
+on:
+  workflow_dispatch:
+
+jobs:
+  build-lcd:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Install cross-compiler
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y g++-aarch64-linux-gnu binutils-aarch64-linux-gnu git
+
+      - name: Compile lcd-dashboard
+        run: |
+          git clone --depth=1 https://github.com /tmp/lcd-dash
+          cd /tmp/lcd-dash
+          aarch64-linux-gnu-g++ -std=c++20 -O2 -static -Isrc src/*.cpp -o lcd-dashboard
+          aarch64-linux-gnu-strip lcd-dashboard
+          file lcd-dashboard
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: lcd-dashboard-aarch64
+          path: /tmp/lcd-dash/lcd-dashboard
