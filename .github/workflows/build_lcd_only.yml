@@ -1,51 +1,32 @@
-name: Build LCD Dashboard Binary Only
-on:
-  workflow_dispatch:
-
-jobs:
-  build-lcd:
-    runs-on: ubuntu-22.04
-    steps:
-      - name: Install cross-compiler
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          sudo apt-get -qq update
-          sudo apt-get -qq install -y --no-install-recommends g++-aarch64-linux-gnu binutils-aarch64-linux-gnu git ca-certificates python3
-
       - name: Patch for 16bpp (RGB565) and compile lcd-dashboard
         run: |
-          REPO="https://github.com/tkztkztkz/openwrt-lcd-dashboard.git"
-          git clone --depth=1 "$REPO" /tmp/lcd-dash
+          USER="tkztkztkz"
+          PROJECT="openwrt-lcd-dashboard"
+          git clone --depth=1 "https://github.com{USER}/${PROJECT}.git" /tmp/lcd-dash
           python3 - << 'EOF'
           import re
           path = "/tmp/lcd-dash/src/lcd_main.cpp"
           with open(path, "r") as f:
               code = f.read()
 
+          m = re.search(r'void\s+writeFramebuffer[\s\S]*?\n\}', code)
+          print("--- ORIGINAL writeFramebuffer ---")
+          print(m.group(0) if m else "NOT FOUND")
+
+          # 1. Заменяем размер mmap на xres * yres * (bits_per_pixel / 8)
           code, n1 = re.subn(
-              r'const size_t fb_bytes = static_cast<size_t>\(vinfo\.xres\) \* vinfo\.yres \* 4;',
-              'const int bpp = vinfo.bits_per_pixel;\n    const size_t fb_bytes = static_cast<size_t>(vinfo.xres) * vinfo.yres * (bpp / 8);',
+              r'(\w+\.xres\s*\*\s*\w+\.yres)\s*\*\s*4\b',
+              r'\1 * (vinfo.bits_per_pixel / 8)',
               code
           )
-          assert n1 == 1, f"fb_bytes not patched ({n1})"
-
-          pattern_write = r'dst\[y \* vinfo\.xres \+ x\]\s*=\s*\(static_cast<uint32_t>\(p\.b\) << 16\)\s*\|\s*\(static_cast<uint32_t>\(p\.g\) << 8\)\s*\|\s*static_cast<uint32_t>\(p\.r\);'
-          replacement_write = '''if (bpp == 16) {
-                  uint16_t* dst16 = reinterpret_cast<uint16_t*>(fbp);
-                  uint16_t r5 = (p.r >> 3) & 0x1F;
-                  uint16_t g6 = (p.g >> 2) & 0x3F;
-                  uint16_t b5 = (p.b >> 3) & 0x1F;
-                  dst16[y * vinfo.xres + x] = (r5 << 11) | (g6 << 5) | b5;
-              } else {
-                  dst[y * vinfo.xres + x] =
-                      (static_cast<uint32_t>(p.b) << 16) |
-                      (static_cast<uint32_t>(p.g) << 8) |
-                      static_cast<uint32_t>(p.r);
-              }'''
-
-          code, n2 = re.subn(pattern_write, replacement_write, code)
-          assert n2 == 1, f"dst write not patched ({n2})"
+          # 2. Конвертируем 32bpp BGR-запись в 16bpp RGB565 при bits_per_pixel == 16
+          code, n2 = re.subn(
+              r'(\w+)\[([^\]]+)\]\s*=\s*\(static_cast<uint32_t>\((\w+\.b)\)\s*<<\s*16\)\s*\|\s*\(static_cast<uint32_t>\((\w+\.g)\)\s*<<\s*8\)\s*\|\s*static_cast<uint32_t>\((\w+\.r)\);',
+              r'if (vinfo.bits_per_pixel == 16) { reinterpret_cast<uint16_t*>(\1)[\2] = (((\5 >> 3) & 0x1F) << 11) | (((\4 >> 2) & 0x3F) << 5) | ((\3 >> 3) & 0x1F); } else { \1[\2] = (static_cast<uint32_t>(\3) << 16) | (static_cast<uint32_t>(\4) << 8) | static_cast<uint32_t>(\5); }',
+              code
+          )
+          print(f"Patched sizes: {n1}, pixel writes: {n2}")
+          assert n1 >= 1 and n2 >= 1, "Failed to match writeFramebuffer pattern"
 
           with open(path, "w") as f:
               f.write(code)
@@ -53,9 +34,3 @@ jobs:
           cd /tmp/lcd-dash
           aarch64-linux-gnu-g++ -std=c++20 -O2 -static -Isrc src/*.cpp -o lcd-dashboard
           aarch64-linux-gnu-strip lcd-dashboard
-
-      - name: Upload binary
-        uses: actions/upload-artifact@v4
-        with:
-          name: lcd-dashboard-aarch64-16bpp
-          path: /tmp/lcd-dash/lcd-dashboard
