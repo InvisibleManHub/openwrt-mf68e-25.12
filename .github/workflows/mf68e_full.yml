@@ -145,12 +145,12 @@ jobs:
           -Wl,--start-group -lstdc++ -lgcc -lgcc_eh -lc -Wl,--end-group \
           -o lcd-dashboard
         aarch64-openwrt-linux-musl-strip lcd-dashboard
-        mkdir -p ${{ github.workspace }}/openwrt/files/usr/sbin
-        cp lcd-dashboard ${{ github.workspace }}/openwrt/files/usr/sbin/lcd-dashboard
-        chmod 755 ${{ github.workspace }}/openwrt/files/usr/sbin/lcd-dashboard
+        ROOT_DIR=$(find ${{ github.workspace }}/openwrt/build_dir/target-*/root-* -maxdepth 0 | head -n 1)
+        mkdir -p "$ROOT_DIR/usr/sbin"
+        cp lcd-dashboard "$ROOT_DIR/usr/sbin/lcd-dashboard"
+        chmod 755 "$ROOT_DIR/usr/sbin/lcd-dashboard"
         cd ${{ github.workspace }}/openwrt
         make target/install -j$(nproc)
-
 
     - name: Organize files
       id: organize
