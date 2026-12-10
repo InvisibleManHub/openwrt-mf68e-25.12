@@ -15,7 +15,7 @@ jobs:
 
       - name: Patch for 16bpp (RGB565) and compile lcd-dashboard
         run: |
-          REPO="https://github.com"
+          REPO="https://github.com/tkztkztkz/openwrt-lcd-dashboard.git"
           git clone --depth=1 "$REPO" /tmp/lcd-dash
           python3 - << 'EOF'
           path = "/tmp/lcd-dash/src/lcd_main.cpp"
