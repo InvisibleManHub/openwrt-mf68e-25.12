@@ -19,32 +19,41 @@ jobs:
           PROJECT="openwrt-lcd-dashboard"
           git clone --depth=1 "https://github.com/${USER}/${PROJECT}.git" /tmp/lcd-dash
           python3 - << 'EOF'
-          import re
-          path = "/tmp/lcd-dash/src/lcd_main.cpp"
-          with open(path, "r") as f:
-              code = f.read()
+          import glob, re
 
-          m = re.search(r'void\s+writeFramebuffer[\s\S]*?\n\}', code)
-          print("--- ORIGINAL writeFramebuffer ---")
-          print(m.group(0) if m else "NOT FOUND")
+          patched_size = 0
+          patched_pixel = 0
 
-          # 1. Заменяем размер mmap на xres * yres * (bits_per_pixel / 8)
-          code, n1 = re.subn(
-              r'(\w+\.xres\s*\*\s*\w+\.yres)\s*\*\s*4\b',
-              r'\1 * (vinfo.bits_per_pixel / 8)',
-              code
-          )
-          # 2. Конвертируем 32bpp BGR-запись в 16bpp RGB565 при bits_per_pixel == 16
-          code, n2 = re.subn(
-              r'(\w+)\[([^\]]+)\]\s*=\s*\(static_cast<uint32_t>\((\w+\.b)\)\s*<<\s*16\)\s*\|\s*\(static_cast<uint32_t>\((\w+\.g)\)\s*<<\s*8\)\s*\|\s*static_cast<uint32_t>\((\w+\.r)\);',
-              r'if (vinfo.bits_per_pixel == 16) { reinterpret_cast<uint16_t*>(\1)[\2] = (((\5 >> 3) & 0x1F) << 11) | (((\4 >> 2) & 0x3F) << 5) | ((\3 >> 3) & 0x1F); } else { \1[\2] = (static_cast<uint32_t>(\3) << 16) | (static_cast<uint32_t>(\4) << 8) | static_cast<uint32_t>(\5); }',
-              code
-          )
-          print(f"Patched sizes: {n1}, pixel writes: {n2}")
-          assert n1 >= 1 and n2 >= 1, "Failed to match writeFramebuffer pattern"
+          for path in glob.glob("/tmp/lcd-dash/src/*.[ch]pp"):
+              with open(path, "r") as f:
+                  code = f.read()
+              orig = code
 
-          with open(path, "w") as f:
-              f.write(code)
+              if "fb0" in code or "FBIOGET_VSCREENINFO" in code or "writeFramebuffer" in code:
+                  print(f"=== Found fb code in {path} ===")
+                  print(code)
+
+              # 1. Заменяем размер буфера 128 * 128 * 4 или xres * yres * 4 на (vinfo.bits_per_pixel / 8)
+              code, n1 = re.subn(
+                  r'((?:128|\w+\.xres)\s*\*\s*(?:128|\w+\.yres))\s*\*\s*4\b',
+                  r'\1 * (vinfo.bits_per_pixel / 8)',
+                  code
+              )
+              # 2. Заменяем запись 32-битного слова (b << 16) | (g << 8) | r на ветвление 16bpp / 32bpp
+              code, n2 = re.subn(
+                  r'(\w+)\[([^\]]+)\]\s*=\s*\(\s*(?:static_cast<uint32_t>|uint32_t)?\s*\(?([\w\.]+)\)?\s*<<\s*16\s*\)\s*\|\s*\(\s*(?:static_cast<uint32_t>|uint32_t)?\s*\(?([\w\.]+)\)?\s*<<\s*8\s*\)\s*\|\s*(?:static_cast<uint32_t>|uint32_t)?\s*\(?([\w\.]+)\)?;',
+                  r'if (vinfo.bits_per_pixel == 16) { reinterpret_cast<uint16_t*>(\1)[\2] = (((\5 >> 3) & 0x1F) << 11) | (((\4 >> 2) & 0x3F) << 5) | ((\3 >> 3) & 0x1F); } else { \1[\2] = (static_cast<uint32_t>(\3) << 16) | (static_cast<uint32_t>(\4) << 8) | static_cast<uint32_t>(\5); }',
+                  code
+              )
+
+              if code != orig:
+                  with open(path, "w") as f:
+                      f.write(code)
+                  patched_size += n1
+                  patched_pixel += n2
+                  print(f"Patched {path}: size={n1}, pixel={n2}")
+
+          assert patched_size >= 1 and patched_pixel >= 1, f"Patch incomplete (size={patched_size}, pixel={patched_pixel})"
           EOF
           cd /tmp/lcd-dash
           aarch64-linux-gnu-g++ -std=c++20 -O2 -static -Isrc src/*.cpp -o lcd-dashboard
