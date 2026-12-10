@@ -7,9 +7,11 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Install cross-compiler
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
           sudo apt-get -qq update
-          sudo apt-get -qq install -y g++-aarch64-linux-gnu binutils-aarch64-linux-gnu git
+          sudo apt-get -qq install -y --no-install-recommends g++-aarch64-linux-gnu binutils-aarch64-linux-gnu git ca-certificates
 
       - name: Compile lcd-dashboard
         run: |
